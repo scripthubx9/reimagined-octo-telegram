@@ -1,4 +1,5 @@
-name: RDP
+
+name: RDP ULTRA
 
 on:
   workflow_dispatch:
@@ -8,80 +9,230 @@ permissions:
 
 jobs:
   pc-virtual:
-    runs-on: windows-latest
-    timeout-minutes: 999
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 630
 
-    steps:  
-      - name: Instalar AnyDesk e mostrar ID e senha  
-        timeout-minutes: 15  
-        run: |  
-          $chars = "abcdefghjkmnpqrstuvwxyz23456789".ToCharArray()  
-          $pw = "Ab3-" + (-join ($chars | Get-Random -Count 10))  
+    steps:
 
-          $ad = "C:\AnyDesk\AnyDesk.exe"  
-          Invoke-WebRequest -Uri "https://download.anydesk.com/AnyDesk.exe" -OutFile "$env:TEMP\AnyDesk.exe"  
-          Start-Process "$env:TEMP\AnyDesk.exe" -ArgumentList "--install C:\AnyDesk --start-with-win --silent"  
+      - name: Baixar arquivos do repositorio
+        uses: actions/checkout@v4
 
-          for ($i = 0; $i -lt 40 -and -not (Test-Path $ad); $i++) { Start-Sleep -Seconds 3 }  
-          if (-not (Test-Path $ad)) {  
-              Write-Error "AnyDesk nao foi instalado"  
-              exit 1  
-          }  
-          Start-Sleep -Seconds 15  
+      - name: Instalar AnyDesk e mostrar ID
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          ANYDESK_PASSWORD: ${{ secrets.ANYDESK_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
 
-          cmd /c "echo $pw | ""$ad"" --set-password"  
-          Start-Sleep -Seconds 5  
+          $pw = $env:ANYDESK_PASSWORD
 
-          $id = ""  
-          for ($i = 0; $i -lt 12 -and -not $id; $i++) {  
-              $id = (& $ad --get-id | Out-String).Trim()  
-              if (-not $id) { Start-Sleep -Seconds 5 }  
-          }  
-          if (-not $id) {  
-              Write-Error "Nao consegui obter o ID do AnyDesk"  
-              exit 1  
-          }  
-
-          Write-Host ""  
-          Write-Host "=============================="  
-          Write-Host "ID:    $id"  
-          Write-Host "SENHA: $pw"  
-          Write-Host "=============================="  
-
-      - name: Manter ativo  
-        run: |  
-          # =========================================================
-          # FAÇA SUAS MODIFICAÇÕES AQUI:
-          # Mude o $tempo (número) e o $unidade (minutos, horas, dias ou infinito)
-          # =========================================================
-          $tempo = 350
-          $unidade = "infinito" 
-          
-          # Mostra o pequeno texto para testar o limite
-          Write-Host "=========================================="
-          if ($unidade -eq "infinito") {
-              Write-Host " DURAÇÃO: ∞ (Infinito)"
-              Write-Host " (O GitHub vai derrubar a máquina em 360 minutos)"
-          } else {
-              Write-Host " DURAÇÃO: $tempo $unidade"
+          if (-not $pw) {
+            throw "Configure ANYDESK_PASSWORD nos Secrets."
           }
-          Write-Host "=========================================="
 
-          # Lógica de tempo
-          if ($unidade -eq "infinito") {
-              # Loop infinito até o GitHub bater o limite
-              while ($true) { Start-Sleep -Seconds 60 }
-          } 
-          elseif ($unidade -eq "minutos") {
-              $end = (Get-Date).AddMinutes($tempo)
-              while ((Get-Date) -lt $end) { Start-Sleep -Seconds 60 }
-          } 
-          elseif ($unidade -eq "horas") {
-              $end = (Get-Date).AddHours($tempo)
-              while ((Get-Date) -lt $end) { Start-Sleep -Seconds 60 }
-          } 
-          elseif ($unidade -eq "dias") {
-              # Para testar dias, use um número seguro (ex: 5). Não use 400000000.
-              $end = (Get-Date).AddDays($tempo)
-              while ((Get-Date) -lt $end) { Start-Sleep -Seconds 60 }
+          $ad = "C:\AnyDesk\AnyDesk.exe"
+
+          Invoke-WebRequest `
+            -Uri "https://download.anydesk.com/AnyDesk.exe" `
+            -OutFile "$env:TEMP\AnyDesk.exe"
+
+          Start-Process "$env:TEMP\AnyDesk.exe" `
+            -ArgumentList "--install C:\AnyDesk --start-with-win --silent" `
+            -Wait
+
+          for ($i = 0; $i -lt 40 -and -not (Test-Path $ad); $i++) {
+            Start-Sleep -Seconds 3
           }
+
+          if (-not (Test-Path $ad)) {
+            throw "AnyDesk nao foi instalado."
+          }
+
+          Start-Sleep -Seconds 10
+
+          $pw | & $ad --set-password
+
+          Start-Sleep -Seconds 5
+
+          $id = ""
+
+          for ($i = 0; $i -lt 12 -and -not $id; $i++) {
+            $id = (& $ad --get-id | Out-String).Trim()
+            if (-not $id) {
+              Start-Sleep -Seconds 5
+            }
+          }
+
+          if (-not $id) {
+            throw "Nao consegui obter o ID."
+          }
+
+          Write-Host "============================"
+          Write-Host "ANYDESK ID: $id"
+          Write-Host "SENHA: configurada"
+          Write-Host "============================"
+
+      - name: Aplicar RDP Wallpaper
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $source = Join-Path `
+            $env:GITHUB_WORKSPACE `
+            "ativos\wallpaper.png"
+
+          if (-not (Test-Path $source)) {
+            throw "Imagem ativos\wallpaper.png nao encontrada."
+          }
+
+          $folder = "C:\RDP-ULTRA"
+
+          New-Item -ItemType Directory `
+            -Path $folder -Force | Out-Null
+
+          $wallpaper = "$folder\wallpaper.png"
+
+          Copy-Item $source $wallpaper -Force
+
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+
+          public class Wallpaper {
+              [DllImport("user32.dll", SetLastError=true)]
+              public static extern bool SystemParametersInfo(
+                  int action,
+                  int parameter,
+                  string value,
+                  int flags
+              );
+          }
+          "@
+
+          Set-ItemProperty `
+            -Path "HKCU:\Control Panel\Desktop" `
+            -Name Wallpaper `
+            -Value $wallpaper
+
+          $result = [Wallpaper]::SystemParametersInfo(
+            20, 0, $wallpaper, 3
+          )
+
+          if (-not $result) {
+            throw "Falha ao aplicar wallpaper."
+          }
+
+          Write-Host "RDP Wallpaper aplicado."
+
+      - name: Instalar Roblox e Roblox Studio
+        timeout-minutes: 30
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $local = $env:LOCALAPPDATA
+
+          $playerInstaller = "$env:TEMP\RobloxPlayerInstaller.exe"
+
+          Invoke-WebRequest `
+            -Uri "https://setup.rbxcdn.com/RobloxPlayerInstaller.exe" `
+            -OutFile $playerInstaller
+
+          $signature = Get-AuthenticodeSignature $playerInstaller
+
+          if ($signature.Status -ne "Valid" -or
+              $signature.SignerCertificate.Subject -notlike "*Roblox Corporation*") {
+            throw "Assinatura do Roblox Player invalida."
+          }
+
+          Start-Process $playerInstaller `
+            -ArgumentList "-install -silent" `
+            -Wait
+
+          $studioInstaller = "$env:TEMP\RobloxStudioInstaller.exe"
+
+          Invoke-WebRequest `
+            -Uri "https://setup.rbxcdn.com/RobloxStudioInstaller.exe" `
+            -OutFile $studioInstaller
+
+          $signature = Get-AuthenticodeSignature $studioInstaller
+
+          if ($signature.Status -ne "Valid" -or
+              $signature.SignerCertificate.Subject -notlike "*Roblox Corporation*") {
+            throw "Assinatura do Roblox Studio invalida."
+          }
+
+          Start-Process $studioInstaller -Wait
+
+          Get-Process RobloxPlayerBeta `
+            -ErrorAction SilentlyContinue |
+            Stop-Process -Force
+
+          Get-Process RobloxStudioBeta `
+            -ErrorAction SilentlyContinue |
+            Stop-Process -Force
+
+          Write-Host "Instaladores executados."
+
+      - name: Criar atalhos na area de trabalho
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $desktop = [Environment]::GetFolderPath("Desktop")
+
+          $shell = New-Object -ComObject WScript.Shell
+
+          $player = Get-ChildItem `
+            "$env:LOCALAPPDATA\Roblox\Versions\*\RobloxPlayerBeta.exe" `
+            -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+
+          $studio = Get-ChildItem `
+            "$env:LOCALAPPDATA\Roblox\Versions\*\RobloxStudioBeta.exe" `
+            -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+
+          if ($player) {
+            $shortcut = $shell.CreateShortcut(
+              "$desktop\Roblox.lnk"
+            )
+            $shortcut.TargetPath = $player.FullName
+            $shortcut.WorkingDirectory = $player.DirectoryName
+            $shortcut.Save()
+          }
+
+          if ($studio) {
+            $shortcut = $shell.CreateShortcut(
+              "$desktop\Roblox Studio.lnk"
+            )
+            $shortcut.TargetPath = $studio.FullName
+            $shortcut.WorkingDirectory = $studio.DirectoryName
+            $shortcut.Save()
+          }
+
+          Write-Host "Atalhos preparados."
+
+      - name: Manter ativo
+        timeout-minutes: 590
+        shell: powershell
+        run: |
+          $tempo = 580
+          $unidade = "minutos"
+
+          Write-Host "================================"
+          Write-Host "RDP ULTRA"
+          Write-Host "DURACAO: $tempo minutos"
+          Write-Host "EQUIVALENTE: 9 horas e 40 minutos"
+          Write-Host "================================"
+
+          $end = (Get-Date).AddMinutes($tempo)
+
+          while ((Get-Date) -lt $end) {
+            Start-Sleep -Seconds 60
+          }
+
+          Write-Host "Tempo concluido."
