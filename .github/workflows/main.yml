@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   pc-virtual:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     timeout-minutes: 630
 
     steps:
