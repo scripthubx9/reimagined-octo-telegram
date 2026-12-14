@@ -9,7 +9,7 @@ permissions:
 jobs:
   pc-virtual:
     runs-on: windows-latest
-    timeout-minutes: 9999
+    timeout-minutes: 999
 
     steps:  
       - name: Instalar AnyDesk e mostrar ID e senha  
