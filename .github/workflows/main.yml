@@ -69,12 +69,18 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          $source = Join-Path `
-            $env:GITHUB_WORKSPACE `
-            "ativos\wallpaper.png"
+          $assetsDir = Join-Path $env:GITHUB_WORKSPACE "assets"
+          $source = Join-Path $assetsDir "wallpaper.png"
 
           if (-not (Test-Path $source)) {
-            Write-Host "Aviso: ativos\wallpaper.png nao encontrado, pulando wallpaper."
+            $fallback = Get-ChildItem -Path $assetsDir -Filter "wallpaper.*" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($fallback) {
+              $source = $fallback.FullName
+            }
+          }
+
+          if (-not (Test-Path $source)) {
+            Write-Host "Aviso: nenhum wallpaper encontrado em assets\."
             exit 0
           }
 
@@ -83,7 +89,9 @@ jobs:
           New-Item -ItemType Directory `
             -Path $folder -Force | Out-Null
 
-          $wallpaper = "$folder\wallpaper.png"
+          $ext = [System.IO.Path]::GetExtension($source)
+          if ([string]::IsNullOrWhiteSpace($ext)) { $ext = ".png" }
+          $wallpaper = "$folder\wallpaper$ext"
 
           Copy-Item $source $wallpaper -Force
 
@@ -114,7 +122,7 @@ jobs:
           if (-not $result) {
             Write-Host "Aviso: nao foi possivel aplicar o wallpaper."
           } else {
-            Write-Host "RDP Wallpaper aplicado."
+            Write-Host "RDP Wallpaper aplicado a partir de: $source"
           }
 
       - name: Manter ativo
