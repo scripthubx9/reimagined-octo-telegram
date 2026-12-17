@@ -1,4 +1,4 @@
-Name: RDP ULTRA
+name: RDP ULTRA
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   pc-virtual:
     runs-on: windows-latest
-    timeout-minutes: 1300
+    timeout-minutes: 1320
 
     steps:
 
@@ -33,17 +33,12 @@ jobs:
           Start-Process "$env:TEMP\AnyDesk.exe" `
             -ArgumentList "--install C:\AnyDesk --start-with-win --silent"
 
-          for ($i = 0; $i -lt 50 -and -not (Test-Path $ad); $i++) {
+          for ($i = 0; $i -lt 40 -and -not (Test-Path $ad); $i++) {
             Start-Sleep -Seconds 3
           }
 
           if (-not (Test-Path $ad)) {
             throw "AnyDesk nao foi instalado."
-          }
-
-          $svc = Get-Service -Name "AnyDesk" -ErrorAction SilentlyContinue
-          if ($svc -and $svc.Status -ne "Running") {
-            Start-Service -Name "AnyDesk" -ErrorAction SilentlyContinue
           }
 
           Start-Sleep -Seconds 15
@@ -52,30 +47,15 @@ jobs:
           Start-Sleep -Seconds 5
 
           $id = ""
-          for ($i = 0; $i -lt 30; $i++) {
-            $svcCheck = Get-Service -Name "AnyDesk" -ErrorAction SilentlyContinue
-            if ($svcCheck -and $svcCheck.Status -ne "Running") {
-              Start-Service -Name "AnyDesk" -ErrorAction SilentlyContinue
+          for ($i = 0; $i -lt 12 -and -not $id; $i++) {
+            $id = (& $ad --get-id | Out-String).Trim()
+            if (-not $id) {
+              Start-Sleep -Seconds 5
             }
-
-            $rawId = ""
-            try {
-              $rawId = (& $ad --get-id 2>$null | Out-String).Trim()
-            } catch {
-              $rawId = ""
-            }
-
-            $digits = ($rawId -replace "\D", "")
-            if ($digits -and ($digits -notmatch "^0+$")) {
-              $id = $digits
-              break
-            }
-
-            Start-Sleep -Seconds 5
           }
 
           if (-not $id) {
-            throw "Nao consegui obter um ID valido do AnyDesk (veio vazio ou zerado)."
+            throw "Nao consegui obter o ID do AnyDesk."
           }
 
           Write-Host ""
@@ -146,7 +126,7 @@ jobs:
           }
 
       - name: Manter ativo
-        timeout-minutes: 1280
+        timeout-minutes: 1290
         shell: powershell
         run: |
           $tempo = 1270
