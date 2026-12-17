@@ -1,4 +1,4 @@
-Name: RDP ULTRA
+name: RDP ULTRA
 
 on:
   workflow_dispatch:
